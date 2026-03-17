@@ -1,0 +1,48 @@
+# Quick testing config — use with data/sample/
+data:
+  path: "data/sample/"
+  batch_size: 256
+  num_workers: 2
+  pin_memory: false
+
+features:
+  dense_dim: 13
+  sparse_features: 26
+  hash_bucket_sizes: [10000, 10000, 10000, 10000, 10000,
+                      10000, 10000, 10000, 10000, 10000,
+                      10000, 10000, 10000, 10000, 10000,
+                      10000, 10000, 10000, 10000, 10000,
+                      10000, 10000, 10000, 10000, 10000,
+                      10000]
+  missing_value_strategy: "zero"
+
+model:
+  embedding_dim: 16
+  bottom_mlp_sizes: [64, 32, 16]
+  top_mlp_sizes: [128, 64, 1]
+  interaction_type: "dot"
+  dropout: 0.0
+
+training:
+  epochs: 5
+  learning_rate_dense: 0.01
+  learning_rate_sparse: 0.1
+  optimizer: "adagrad"
+  weight_decay: 0.0
+  gradient_clip_norm: 1.0
+  warmup_steps: 100
+  eval_every_n_steps: 500
+  seed: 42
+
+early_stopping:
+  enabled: false
+
+checkpointing:
+  save_dir: "checkpoints/"
+  save_best: true
+  save_latest: true
+
+logging:
+  log_every_n_steps: 100
+  wandb: false
+  experiment_name: "dlrm-criteo-small"

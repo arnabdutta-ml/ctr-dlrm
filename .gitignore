@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Data files (large)
+data/raw/
+data/processed/
+*.tar.gz
+*.csv
+!data/sample/*.csv
+
+# Model checkpoints
+checkpoints/
+*.pt
+*.pth
+*.pkl
+*.joblib
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment
+.env
+.env.local
+
+# Weights & Biases
+wandb/
+
+# Coverage
+htmlcov/
+.coverage
+.coverage.*

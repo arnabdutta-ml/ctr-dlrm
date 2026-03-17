@@ -1,0 +1,51 @@
+# Full production training configuration
+data:
+  path: "data/processed/"
+  batch_size: 4096
+  num_workers: 8
+  pin_memory: true
+
+features:
+  dense_dim: 13
+  sparse_features: 26
+  hash_bucket_sizes: [1000000, 1000000, 1000000, 1000000, 1000000,
+                      1000000, 1000000, 1000000, 1000000, 1000000,
+                      1000000, 1000000, 1000000, 1000000, 1000000,
+                      1000000, 1000000, 1000000, 1000000, 1000000,
+                      1000000, 1000000, 1000000, 1000000, 1000000,
+                      1000000]
+  missing_value_strategy: "zero"
+
+model:
+  embedding_dim: 128
+  bottom_mlp_sizes: [512, 256, 128]
+  top_mlp_sizes: [1024, 512, 256, 1]
+  interaction_type: "dot"
+  dropout: 0.1
+
+training:
+  epochs: 5
+  learning_rate_dense: 0.01
+  learning_rate_sparse: 0.1
+  optimizer: "adagrad"
+  weight_decay: 0.0
+  gradient_clip_norm: 1.0
+  warmup_steps: 2000
+  eval_every_n_steps: 10000
+  seed: 42
+
+early_stopping:
+  enabled: true
+  patience: 3
+  min_delta: 0.0001
+  monitor: "val_auc"
+
+checkpointing:
+  save_dir: "checkpoints/"
+  save_best: true
+  save_latest: true
+
+logging:
+  log_every_n_steps: 1000
+  wandb: true
+  experiment_name: "dlrm-criteo-production"
