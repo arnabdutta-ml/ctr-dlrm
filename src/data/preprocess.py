@@ -165,6 +165,151 @@ def preprocess_and_save(
     return info
 
 
+def preprocess_full_criteo(
+    input_path: str,
+    output_dir: str,
+    missing_strategy: str = "zero",
+    hash_bucket_sizes: list[int] | None = None,
+    chunk_size: int = 1_000_000,
+    nrows: int | None = None,
+) -> dict:
+    """Preprocess the full Criteo dataset using chunked reading.
+
+    Reads the file in chunks to avoid memory issues with the full 45.8M-row dataset.
+    First pass: fit the dense processor on training portion.
+    Second pass: transform all data and save splits.
+
+    Args:
+        input_path: path to train.txt (TSV, no header).
+        output_dir: directory to save processed data.
+        missing_strategy: 'zero' or 'median' for dense features.
+        hash_bucket_sizes: list of 26 bucket sizes for sparse hashing.
+        chunk_size: rows per chunk for reading.
+        nrows: optional total row limit.
+
+    Returns:
+        dict with split sizes and processing info.
+    """
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    sparse_processor = SparseFeatureProcessor(hash_bucket_sizes=hash_bucket_sizes)
+
+    # Count total rows
+    print(f"Counting rows in {input_path}...")
+    if nrows:
+        total_rows = nrows
+    else:
+        total_rows = sum(1 for _ in open(input_path))
+    print(f"  Total rows: {total_rows:,}")
+
+    train_end = int(total_rows * 0.8)
+    val_end = int(total_rows * 0.9)
+    print(f"  Split: train={train_end:,}, val={val_end - train_end:,}, test={total_rows - val_end:,}")
+
+    # --- Pass 1: Fit dense processor on training data ---
+    print("Pass 1: Fitting dense processor on training data...")
+    dense_processor = DenseFeatureProcessor(missing_strategy=missing_strategy)
+    train_dense_chunks = []
+    rows_read = 0
+
+    for chunk in pd.read_csv(
+        input_path, sep="\t", header=None, names=ALL_COLS,
+        na_values="", keep_default_na=False,
+        chunksize=chunk_size, nrows=nrows,
+    ):
+        chunk_start = rows_read
+        chunk_end = rows_read + len(chunk)
+        # Only use training portion for fitting
+        train_portion = chunk.iloc[: max(0, min(len(chunk), train_end - chunk_start))]
+        if len(train_portion) > 0:
+            for col in DENSE_COLS:
+                train_portion[col] = pd.to_numeric(train_portion[col], errors="coerce")
+            train_dense_chunks.append(train_portion[DENSE_COLS].values.astype(np.float64))
+        rows_read = chunk_end
+        if rows_read >= train_end:
+            break
+        print(f"  Read {rows_read:,}/{train_end:,} training rows...", end="\r")
+
+    all_train_dense = np.vstack(train_dense_chunks)
+    dense_processor.fit(all_train_dense)
+    del train_dense_chunks, all_train_dense
+    dense_processor.save(str(output_dir))
+    sparse_processor.save_config(str(output_dir))
+    print(f"\n  Dense processor fitted on {train_end:,} rows")
+
+    # --- Pass 2: Transform and save each split ---
+    print("Pass 2: Transforming and saving splits...")
+    split_data = {"train": [], "val": [], "test": []}
+    rows_read = 0
+
+    for chunk in pd.read_csv(
+        input_path, sep="\t", header=None, names=ALL_COLS,
+        na_values="", keep_default_na=False,
+        chunksize=chunk_size, nrows=nrows,
+    ):
+        chunk_start = rows_read
+        chunk_end = rows_read + len(chunk)
+
+        for col in DENSE_COLS:
+            chunk[col] = pd.to_numeric(chunk[col], errors="coerce")
+        for col in SPARSE_COLS:
+            chunk[col] = chunk[col].astype(str)
+        chunk[LABEL_COL] = chunk[LABEL_COL].astype(int)
+
+        # Determine which split each row belongs to
+        for i, row_idx in enumerate(range(chunk_start, chunk_end)):
+            pass  # We process by slicing below
+
+        # Slice chunk into splits
+        for split_name, split_start, split_end in [
+            ("train", 0, train_end),
+            ("val", train_end, val_end),
+            ("test", val_end, total_rows),
+        ]:
+            # Find overlap between chunk and split
+            overlap_start = max(chunk_start, split_start) - chunk_start
+            overlap_end = min(chunk_end, split_end) - chunk_start
+            if overlap_start < overlap_end:
+                sub = chunk.iloc[overlap_start:overlap_end]
+                dense = dense_processor.transform(sub[DENSE_COLS].values.astype(np.float64))
+                sparse = sparse_processor.transform(sub[SPARSE_COLS].values)
+                labels = sub[LABEL_COL].values.astype(np.float32)
+                split_data[split_name].append((dense, sparse, labels))
+
+        rows_read = chunk_end
+        print(f"  Processed {rows_read:,}/{total_rows:,} rows...", end="\r")
+
+    print()
+
+    # Concatenate and save each split
+    info = {}
+    for split_name in ["train", "val", "test"]:
+        if split_data[split_name]:
+            all_dense = np.vstack([x[0] for x in split_data[split_name]])
+            all_sparse = np.vstack([x[1] for x in split_data[split_name]])
+            all_labels = np.concatenate([x[2] for x in split_data[split_name]])
+
+            np.savez(
+                output_dir / f"{split_name}.npz",
+                dense=all_dense,
+                sparse=all_sparse,
+                labels=all_labels,
+            )
+            info[f"{split_name}_size"] = len(all_labels)
+            print(f"  Saved {split_name}.npz ({len(all_labels):,} samples)")
+
+            del all_dense, all_sparse, all_labels
+        split_data[split_name] = []  # free memory
+
+    info["positive_rate_train"] = float(
+        np.load(output_dir / "train.npz")["labels"].mean()
+    )
+    info["missing_strategy"] = missing_strategy
+    print(f"  Positive rate (train): {info['positive_rate_train']:.3f}")
+    return info
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Preprocess Criteo dataset")
     parser.add_argument(
@@ -187,12 +332,30 @@ if __name__ == "__main__":
         action="store_true",
         help="Input is a sample CSV with header",
     )
+    parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Use chunked processing for full Criteo dataset",
+    )
+    parser.add_argument(
+        "--chunk-size", type=int, default=1_000_000,
+        help="Chunk size for full dataset processing",
+    )
     args = parser.parse_args()
 
-    preprocess_and_save(
-        input_path=args.input,
-        output_dir=args.output,
-        missing_strategy=args.missing_strategy,
-        nrows=args.nrows,
-        is_sample=args.sample,
-    )
+    if args.full:
+        preprocess_full_criteo(
+            input_path=args.input,
+            output_dir=args.output,
+            missing_strategy=args.missing_strategy,
+            nrows=args.nrows,
+            chunk_size=args.chunk_size,
+        )
+    else:
+        preprocess_and_save(
+            input_path=args.input,
+            output_dir=args.output,
+            missing_strategy=args.missing_strategy,
+            nrows=args.nrows,
+            is_sample=args.sample,
+        )

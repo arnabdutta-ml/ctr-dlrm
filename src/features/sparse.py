@@ -46,15 +46,18 @@ class SparseFeatureProcessor:
 
         for col_idx in range(self.NUM_SPARSE):
             bucket_size = self.hash_bucket_sizes[col_idx]
-            for row_idx in range(n_samples):
-                val = data[row_idx, col_idx]
-                if val is None or (isinstance(val, float) and np.isnan(val)) or val == "":
-                    val = self.MISSING_TOKEN
-                else:
-                    val = str(val)
-                # MurmurHash3 returns signed int; take abs then modulo
-                hash_val = mmh3.hash(val, seed=col_idx)
-                result[row_idx, col_idx] = abs(hash_val) % bucket_size
+            col_data = data[:, col_idx]
+            # Vectorize: replace missing values, then hash column at once
+            clean = np.where(
+                (col_data == None) | (col_data == "") | (col_data == "nan"),
+                self.MISSING_TOKEN,
+                col_data,
+            )
+            hashes = np.array(
+                [abs(mmh3.hash(str(v), seed=col_idx)) % bucket_size for v in clean],
+                dtype=np.int64,
+            )
+            result[:, col_idx] = hashes
 
         return result
 
