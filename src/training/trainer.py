@@ -103,8 +103,9 @@ class DLRMTrainer:
             labels = batch["label"].to(self.device)
 
             # Forward pass
+            autocast_device = "cuda" if "cuda" in self.device else "cpu"
             with torch.amp.autocast(
-                device_type=self.device, enabled=self.use_amp
+                device_type=autocast_device, enabled=self.use_amp
             ):
                 logits = self.model(dense, sparse)
                 loss = self.criterion(logits.squeeze(1), labels)

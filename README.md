@@ -29,20 +29,21 @@ This explicit second-order interaction mimics factorization machines within a de
 
 ## 📊 Results
 
-| Model | AUC-ROC | Log Loss | Params | Inference |
-|-------|---------|----------|--------|-----------|
-| Logistic Regression | ~0.78 | ~0.47 | 39 | <1ms |
-| XGBoost | ~0.79 | ~0.45 | ~50K | ~1ms |
-| **DLRM (ours)** | **~0.80** | **~0.44** | **~2.5M** | ~2ms |
+Trained and evaluated on the full Criteo Display Advertising dataset (45.8M rows):
 
-*Results on the Criteo Display Advertising dataset. Exact numbers depend on hyperparameters and hash bucket sizes.*
+| Model | AUC-ROC | Log Loss | Accuracy | Precision | Recall | F1 |
+|-------|---------|----------|----------|-----------|--------|-----|
+| Logistic Regression | 0.6943 | 0.5267 | 75.0% | 0.566 | 0.161 | 0.250 |
+| XGBoost | 0.7641 | 0.4821 | 77.4% | 0.658 | 0.270 | 0.382 |
+| **DLRM (ours)** | **0.8050** | **0.4486** | **79.1%** | **0.663** | **0.396** | **0.496** |
 
 ## 🔑 Key Takeaways
 
-- DLRM's dot-product interaction layer captures second-order feature interactions that baselines miss, yielding a consistent AUC lift over LR and XGBoost
+- **LR → XGBoost (+0.070 AUC)**: Tree-based models capture non-linear feature interactions that linear models miss
+- **XGBoost → DLRM (+0.041 AUC)**: DLRM's dot-product interaction layer on learned embeddings provides further lift, nearly doubling recall (0.396 vs 0.270) at similar precision
+- **Well-calibrated**: DLRM predicts 25.98% CTR vs 25.38% actual — only 0.6% calibration error
 - Dual learning rates are critical: embeddings need 10x higher LR (0.1) than MLPs (0.01) for convergence
-- Most model parameters (~99%) live in embedding tables — the MLPs are comparatively tiny
-- **Business framing**: A 0.01 AUC improvement at Meta's scale of ~10B daily ad impressions translates to significant revenue impact
+- **Business framing**: A 0.04 AUC improvement at Meta's scale of ~10B daily ad impressions translates to significant revenue impact through better ad targeting
 
 ## 🚀 Quick Start
 

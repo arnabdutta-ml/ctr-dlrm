@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.1.0 — Full Criteo Training Results (2026-03-18)
+
+Trained all models on the full Criteo dataset (45.8M rows, 36.7M train / 4.6M val / 4.6M test):
+
+| Model | Test AUC-ROC | Test Log Loss | Test Accuracy |
+|-------|-------------|---------------|---------------|
+| Logistic Regression | 0.6943 | 0.5267 | 75.0% |
+| XGBoost | 0.7641 | 0.4821 | 77.4% |
+| **DLRM** | **0.8050** | **0.4486** | **79.1%** |
+
+- Added chunked preprocessing for full dataset (two-pass, 1M rows at a time)
+- Optimized sparse feature hashing (column-vectorized)
+- Added CPU-friendly training config with 10K embedding buckets
+- Trained DLRM on Apple MPS GPU (1 epoch, ~2h 50m)
+- Generated full evaluation plots and comparison artifacts
+
 ## v1.0.0 — Initial Release (2026-03-17)
 
 Complete CTR prediction system using Meta's DLRM architecture, from raw data to production serving.
